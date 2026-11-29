@@ -1,79 +1,152 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// Deterministic screenshot scene setups (?shot=clash|block|special|ko) for real in-browser captures.
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
+import { FLOOR_Y } from './config.js';
+import {
+  spawnBlockShield,
+  spawnCallout,
+  spawnDust,
+  spawnHitSparks,
+  spawnSlashArc,
+} from './effects.js';
 
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
-  }
-  return Infinity;
-}
+export function applyShotScene(match, shotName) {
+  const [p1, p2] = match.fighters;
+  match.phase = 'fight';
+  match.bannerText = '';
+  match.bannerSubtext = '';
+  match.projectiles.length = 0;
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
-  }
-  return best;
-}
+  if (shotName === 'clash') {
+    // Cover shot: Kaelen landing a Counter-Hit Heavy Glaive Cleave mid-round
+    match.roundNumber = 1;
+    match.timerSeconds = 74;
+    match.wins = [0, 0];
+    p1.x = 535;
+    p1.facing = 1;
+    p1.health = 890;
+    p1.trailHealth = 940;
+    p1.meter = 68;
+    p1.state = 'attack';
+    p1.moveId = 'heavy';
+    p1.stateFrame = 14;
+    p1.comboCount = 3;
 
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
-export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+    p2.x = 695;
+    p2.facing = -1;
+    p2.health = 580;
+    p2.trailHealth = 720;
+    p2.meter = 52;
+    p2.state = 'hitstun';
+    p2.hitstun = 18;
+    p2.flashFrames = 4;
+
+    spawnSlashArc(match.effects, 590, FLOOR_Y - 94, 1, 148, '#7bf0ff', 22);
+    spawnHitSparks(match.effects, 668, FLOOR_Y - 104, '#b4f8ff', 26, 480);
+    spawnDust(match.effects, 515, FLOOR_Y, 1, 7);
+    spawnCallout(match.effects, 755, FLOOR_Y - 190, 'COUNTER!', '#ff9f43', 1.2);
+    spawnCallout(match.effects, 415, FLOOR_Y - 215, '3 HIT COMBO!', '#7bf0ff', 1.15);
+    return true;
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+
+  if (shotName === 'block') {
+    // Readable Guard / Parry exchange: Vesper's Flame Arc parried by Kaelen
+    match.roundNumber = 2;
+    match.timerSeconds = 61;
+    match.wins = [1, 0];
+    p1.x = 555;
+    p1.facing = 1;
+    p1.health = 740;
+    p1.trailHealth = 740;
+    p1.meter = 82;
+    p1.state = 'blockstun';
+    p1.blockstun = 8;
+
+    p2.x = 710;
+    p2.facing = -1;
+    p2.health = 660;
+    p2.trailHealth = 660;
+    p2.meter = 46;
+    p2.state = 'attack';
+    p2.moveId = 'heavy';
+    p2.stateFrame = 12;
+
+    spawnSlashArc(match.effects, 665, FLOOR_Y - 96, -1, 130, '#ff6a33', 20);
+    spawnBlockShield(match.effects, 594, FLOOR_Y - 102, 1, true);
+    spawnHitSparks(match.effects, 594, FLOOR_Y - 102, '#ffe066', 20, 360);
+    spawnCallout(match.effects, 555, FLOOR_Y - 184, 'PARRY!', '#ffe066', 1.25);
+    return true;
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+
+  if (shotName === 'special') {
+    // Distinct reach & zoning: Vesper's Ember Crescent projectile vs Kaelen's Iron Surge
+    match.roundNumber = 3;
+    match.timerSeconds = 52;
+    match.wins = [1, 1];
+    p1.x = 340;
+    p1.facing = 1;
+    p1.health = 620;
+    p1.trailHealth = 680;
+    p1.meter = 40;
+    p1.state = 'attack';
+    p1.moveId = 'special';
+    p1.stateFrame = 13;
+
+    p2.x = 910;
+    p2.facing = -1;
+    p2.health = 510;
+    p2.trailHealth = 510;
+    p2.meter = 20;
+    p2.state = 'attack';
+    p2.moveId = 'special';
+    p2.stateFrame = 15;
+
+    match.projectiles.push({
+      ownerSlot: 1,
+      x: 685,
+      y: FLOOR_Y - 98,
+      vx: -760,
+      facing: -1,
+      radius: 32,
+      color: '#ffb347',
+      coreColor: '#fff7d6',
+      life: 1.0,
+    });
+    spawnSlashArc(match.effects, 405, FLOOR_Y - 96, 1, 165, '#5ce8ff', 22);
+    spawnDust(match.effects, 315, FLOOR_Y, 1, 9);
+    spawnCallout(match.effects, 360, FLOOR_Y - 180, 'IRON SURGE!', '#7bf0ff', 1.05);
+    spawnCallout(match.effects, 865, FLOOR_Y - 180, 'EMBER CRESCENT!', '#ffb347', 1.05);
+    return true;
+  }
+
+  if (shotName === 'ko') {
+    // Decisive round finish with clear winner banner
+    match.roundNumber = 3;
+    match.timerSeconds = 38;
+    match.wins = [2, 1];
+    match.phase = 'matchOver';
+    match.matchWinner = 0;
+    match.bannerText = 'K.O.!';
+    match.bannerSubtext = 'KAELEN WINS THE MATCH — PRESS ENTER FOR REMATCH';
+
+    p1.x = 490;
+    p1.facing = 1;
+    p1.health = 430;
+    p1.trailHealth = 430;
+    p1.meter = 95;
+    p1.state = 'victory';
+
+    p2.x = 825;
+    p2.facing = -1;
+    p2.health = 0;
+    p2.trailHealth = 140;
+    p2.meter = 64;
+    p2.state = 'knockdown';
+    p2.y = 0;
+
+    spawnHitSparks(match.effects, 790, FLOOR_Y - 40, '#ffe082', 26, 440);
+    spawnDust(match.effects, 825, FLOOR_Y, -1, 9);
+    return true;
+  }
+
+  return false;
 }
